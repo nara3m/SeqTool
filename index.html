@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'">
+<title>UTZ Sequencing Tool</title>
+<meta name="description" content="Translate DNA reads, cut between protein anchors and align them.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/app.css">
+<script src="js/theme.js"></script>
+</head>
+<body>
+<header>
+  <button id="btnPanel" class="icon" aria-label="Show or hide steps panel" aria-expanded="true" title="Show or hide steps">☰</button>
+  <h1>UTZ Sequencing Tool</h1>
+  <span class="spacer"></span>
+  <button id="btnAnchors" class="ghost">Anchors</button>
+  <button id="btnHelp" class="ghost">Tutorial</button>
+  <button id="btnTheme" class="ghost" title="Colour theme"></button>
+</header>
+
+<div id="layout">
+  <nav id="panel" aria-label="Pipeline steps">
+    <div class="row">
+      <button id="btnRunAll" class="primary grow" disabled>▶ Run all</button>
+      <button id="btnReset">Reset</button>
+    </div>
+
+    <details id="step1" name="step" open>
+      <summary><b>1</b> Files <span class="badge" id="badge1"></span></summary>
+      <div id="drop">
+        <button id="btnFiles" class="primary">Choose files</button>
+        <p class="hint">or drop files / a folder here<br>.fasta .fa .seq .ab1 or .zip</p>
+        <input id="fileInput" type="file" multiple hidden>
+      </div>
+      <button id="btnExample" class="link">Try with example data</button>
+      <ul id="fileList"></ul>
+    </details>
+
+    <details id="step2" name="step">
+      <summary><b>2</b> Translate <span class="badge" id="badge2"></span></summary>
+      <p class="hint">Prodigal (metagenomic mode). Six-frame translation is the flagged fallback.</p>
+      <button id="btnTranslate" class="primary" disabled>Translate</button>
+    </details>
+
+    <details id="step3" name="step">
+      <summary><b>3</b> Extract <span class="badge" id="badge3"></span></summary>
+      <label>Anchors <select id="anchorSelect"></select></label>
+      <div id="customBox" hidden>
+        <label>Start anchor (N-terminal) <input id="customStart" autocapitalize="characters" autocomplete="off" spellcheck="false"></label>
+        <label>End anchor (C-terminal) <input id="customEnd" autocapitalize="characters" autocomplete="off" spellcheck="false"></label>
+        <label>Name (optional) <input id="customName" autocomplete="off"></label>
+        <button id="btnSaveAnchor">Save anchor</button>
+      </div>
+      <label>Mismatches allowed per anchor
+        <select id="mismatch"><option value="0">0 (exact)</option><option value="1">1</option><option value="2">2</option></select>
+      </label>
+      <button id="btnExtract" class="primary" disabled>Extract</button>
+    </details>
+
+    <details id="step4" name="step">
+      <summary><b>4</b> Align <span class="badge" id="badge4"></span></summary>
+      <label class="check"><input type="checkbox" id="uniqueOnly"> Align unique variants only</label>
+      <button id="btnAlign" class="primary" disabled>Align with MUSCLE</button>
+    </details>
+
+    <details id="downloads" hidden open>
+      <summary>Download</summary>
+      <div id="dlList"></div>
+      <button id="btnZip" class="primary">All results (ZIP)</button>
+      <button id="btnFolder" hidden>Save to folder…</button>
+    </details>
+  </nav>
+
+  <main>
+    <div id="status" role="status" aria-live="polite"></div>
+    <div id="tabs" role="tablist"></div>
+    <div id="view"></div>
+  </main>
+</div>
+
+<footer id="footer">
+  <!-- ====== EDIT YOUR CREDITS HERE (keep it to one line) ====== -->
+  <span class="credits">Built at Department of Transfusion Medicince, Medical University of Vienna by Nara Marella</span>
+  <!-- ========================================================== 
+  <span>· Data stays on your device · <a href="licenses.html">Licenses</a></span> -->
+  <button id="btnFooter" aria-label="Hide footer" title="Hide footer">▾</button>
+</footer>
+<button id="footerTab" aria-label="Show footer" title="Show footer" hidden>▴</button>
+
+<dialog id="help">
+  <form method="dialog"><button class="close" aria-label="Close">✕</button></form>
+  <h2>What this tool does</h2>
+  <p>It takes DNA sequencing results, translates them into protein, cuts out the region between two known protein motifs (<em>anchors</em>), and aligns those regions so you can compare clones. Everything runs inside your browser. <strong>Your sequences are not uploaded anywhere.</strong></p>
+  <h3>Quick start</h3>
+  <ol>
+    <li><strong>Files:</strong> choose one or more <code>.fasta</code>, <code>.seq</code> or <code>.ab1</code> files, or a ZIP of them.</li>
+    <li>Pick the anchors in step 3.</li>
+    <li>Press <strong>Run all</strong>, then look through the result tabs and download what you need.</li>
+  </ol>
+  <p>New here? Press <em>Try with example data</em> in step 1. The example sequences are made up.</p>
+  <h3>How each step works</h3>
+  <details open><summary>1. Files</summary>
+    <p>A <code>.seq</code> file may be FASTA or plain bases. For <code>.ab1</code> trace files the instrument's base calls are used as they are, <strong>without quality trimming</strong>; the mean quality is shown in the Summary tab. If a sample has both <code>.ab1</code> and <code>.seq</code>, only the <code>.ab1</code> is used. Result files from earlier runs are ignored.</p></details>
+  <details><summary>2. Translate</summary>
+    <p><strong>Prodigal 2.6.3</strong> predicts genes and translates them. Prodigal was designed for bacterial genomes, so it can miss or trim a short construct. When it finds no gene, or none of its genes contain your anchors, <strong>six-frame translation</strong> (all three reading frames on both strands) is tried. Such results are marked <span class="tag warn">Six-frame</span>; check them before relying on them.</p></details>
+  <details><summary>3. Extract</summary>
+    <p>The sequence kept is what lies after the start anchor and before the end anchor. The anchors themselves are removed. With mismatches allowed, an exact match is still preferred and anchors shorter than 8 residues must match exactly. Mismatches are substitutions only, and are reported.</p></details>
+  <details><summary>4. Align</summary>
+    <p><strong>MUSCLE 3.8.1551</strong> aligns the extracted proteins. Identical sequences are grouped as variants V1, V2 … (V1 is the most frequent). Pick a reference to show matching residues as dots and list each sequence's changes. MUSCLE orders sequences by similarity, not by file name.</p></details>
+  <details><summary>Saving results</summary>
+    <p>Download each file on its own, or all of them as a ZIP containing a dated folder. Desktop Chrome and Edge can also save straight into a folder you choose. If a file with the same name already exists in Downloads, your browser may add a number, such as <code>aligned (1).fasta</code>.</p></details>
+  <details><summary>Anchors are stored in this browser</summary>
+    <p>Saved anchors stay on this device only. Browsers (notably Safari) can clear stored site data, so use <em>Anchors → Export</em> to keep a copy or share it with colleagues.</p></details>
+  <details><summary>Offline use</summary>
+    <p>After the first complete visit the tool also opens without a connection (except in some private browsing modes).</p></details>
+</dialog>
+
+<dialog id="anchorsDlg">
+  <form method="dialog"><button class="close" aria-label="Close">✕</button></form>
+  <h2>Saved anchors</h2>
+  <ul id="anchorList"></ul>
+  <h3>Add</h3>
+  <form id="addAnchor">
+    <label>Start anchor <input name="start" required autocapitalize="characters" autocomplete="off" spellcheck="false"></label>
+    <label>End anchor <input name="end" required autocapitalize="characters" autocomplete="off" spellcheck="false"></label>
+    <label>Name (optional) <input name="label" autocomplete="off"></label>
+    <button class="primary">Add</button>
+  </form>
+  <div class="row wrap">
+    <button id="btnImport">Import anchors.txt</button>
+    <button id="btnExport">Export anchors.txt</button>
+    <button id="btnDefaults">Restore defaults</button>
+    <input id="anchorFile" type="file" hidden>
+  </div>
+  <p id="anchorMsg" class="hint" role="status"></p>
+</dialog>
+
+<noscript><p>This tool needs JavaScript.</p></noscript>
+<script src="vendor/fflate.js"></script>
+<script src="vendor/msa-viewer.js"></script>
+<script src="js/core.js"></script>
+<script src="js/example.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

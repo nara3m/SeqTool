@@ -1,0 +1,107 @@
+:root{--bg:#f5f6f8;--card:#fff;--text:#1a1f29;--muted:#5d6675;--line:#d9dde4;--accent:#0b66c3;--on-accent:#fff;--ok:#18733a;--warn:#8a5300;--warn-bg:#fff1d6;--err:#b3261e;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#11141a;--card:#1a1f28;--text:#e7eaf0;--muted:#9aa4b5;--line:#2f3745;--accent:#6cb0ff;--on-accent:#08192c;--ok:#6fd08f;--warn:#ffc766;--warn-bg:#3b2d0e;--err:#ff9189;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#11141a;--card:#1a1f28;--text:#e7eaf0;--muted:#9aa4b5;--line:#2f3745;--accent:#6cb0ff;--on-accent:#08192c;--ok:#6fd08f;--warn:#ffc766;--warn-bg:#3b2d0e;--err:#ff9189;color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%}
+body{display:flex;flex-direction:column;height:100vh;height:100dvh;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent)}
+button,select,input{font:inherit;color:inherit}
+button{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 12px;cursor:pointer;min-height:34px}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
+button.ghost,button.icon{background:none;border-color:transparent;padding:4px 8px}
+button.link{background:none;border:0;color:var(--accent);text-decoration:underline;padding:4px 0}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+select,input:not([type=checkbox]):not([type=file]){display:block;width:100%;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 8px;min-height:34px}
+label{display:block;margin:8px 0;color:var(--muted)}
+label>*{color:var(--text)}
+label.check{display:flex;gap:8px;align-items:center;color:var(--text)}
+
+header{display:flex;align-items:center;gap:4px;padding:3px 8px;padding-top:max(3px,env(safe-area-inset-top));border-bottom:1px solid var(--line);background:var(--card)}
+header h1{font-size:15px;margin:0 4px;white-space:nowrap}
+.spacer,.grow{flex:1}
+#layout{flex:1;display:flex;min-height:0}
+#panel{width:290px;flex:none;overflow:auto;padding:8px;border-right:1px solid var(--line)}
+body.nopanel #panel{display:none}
+main{flex:1;min-width:0;overflow:auto;padding:8px 12px}
+.row{display:flex;gap:6px}.row.wrap{flex-wrap:wrap}
+#panel details{background:var(--card);border:1px solid var(--line);border-radius:8px;margin-top:8px;padding:0 10px}
+#panel details[open]{padding-bottom:10px}
+#panel summary{cursor:pointer;padding:8px 0;font-weight:600}
+#panel summary b{display:inline-block;width:20px;height:20px;border-radius:50%;background:var(--line);text-align:center;font-size:12px;line-height:20px;margin-right:4px}
+.badge{float:right;font-weight:400;color:var(--muted);font-size:12px}
+#drop{border:2px dashed var(--line);border-radius:8px;text-align:center;padding:10px}
+#drop.over{border-color:var(--accent)}
+.hint{color:var(--muted);font-size:12px;margin:6px 0}
+#fileList,#anchorList{list-style:none;margin:6px 0 0;padding:0;max-height:220px;overflow:auto}
+#fileList li,#anchorList li{display:flex;gap:6px;align-items:flex-start;padding:3px 0;border-top:1px solid var(--line);font-size:13px;overflow-wrap:anywhere}
+#fileList li>span,#anchorList li>span{flex:1;min-width:0}
+#fileList li.skip>span{color:var(--muted)}
+#fileList li small{display:block;color:var(--muted)}
+#fileList li.bad small{color:var(--err)}
+#fileList button,#anchorList button{min-height:26px;padding:0 8px}
+#downloads button{width:100%;margin-top:6px}
+#dlList button{text-align:left;font-size:13px;overflow-wrap:anywhere}
+
+#status:not(:empty){padding:6px 10px;border-radius:6px;border:1px solid var(--line);background:var(--card);margin-bottom:8px}
+#status.err{color:var(--err);border-color:var(--err)}
+#status.warn{color:var(--warn);background:var(--warn-bg)}
+#status.busy::before{content:"";display:inline-block;width:12px;height:12px;margin-right:8px;border:2px solid var(--accent);border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite;vertical-align:-1px}
+@keyframes spin{to{transform:rotate(360deg)}}
+#tabs{display:flex;gap:2px;overflow-x:auto;border-bottom:1px solid var(--line);margin-bottom:8px}
+#tabs:empty{display:none}
+#tabs button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;white-space:nowrap}
+#tabs button[aria-selected=true]{border-bottom-color:var(--accent);font-weight:600}
+.empty{color:var(--muted);text-align:center;padding:40px 10px}
+.scroll{overflow:auto;border:1px solid var(--line);border-radius:6px;background:var(--card)}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{position:sticky;top:0;background:var(--card);white-space:nowrap}
+td.seq{font-family:ui-monospace,Consolas,Menlo,monospace;font-size:12px;overflow-wrap:anywhere;min-width:220px}
+.tag{display:inline-block;border:1px solid var(--line);border-radius:4px;padding:0 5px;font-size:12px;white-space:nowrap}
+.tag.warn{color:var(--warn);background:var(--warn-bg);border-color:var(--warn)}
+.tag.ok{color:var(--ok);border-color:var(--ok)}
+.tag.err{color:var(--err);border-color:var(--err)}
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:8px}
+.toolbar label{display:flex;gap:6px;align-items:center;margin:0}
+.toolbar select{width:auto;max-width:220px}
+
+/* Grid viewer keeps a light background in both themes so residue colours stay legible. */
+#gridWrap{background:#fff;color:#111;border-radius:6px;border:1px solid var(--line);padding:4px;overflow:hidden;color-scheme:light}
+#colScroll{display:flex;gap:10px;align-items:center;margin-bottom:4px}
+#colScroll input{flex:1;min-height:28px;padding:0;border:0;background:none}
+#colScroll .hint{white-space:nowrap;margin:0}
+#textView{font:13px/1.35 ui-monospace,Consolas,Menlo,monospace;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px;overflow-x:auto;white-space:pre}
+#textView .name{color:var(--muted)}
+#textView i{font-style:normal;color:#10131a}
+.h{background:#9db8f5}.p{background:#8fe08f}.b{background:#f5a199}.a{background:#dba6e6}.g{background:#f6c08c}.o{background:#eded8a}.y{background:#8fd9d9}
+
+#footer{display:flex;gap:6px;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden;font-size:11px;line-height:18px;color:var(--muted);border-top:1px solid var(--line);background:var(--card);padding:0 8px;padding-bottom:env(safe-area-inset-bottom)}
+#footer .credits{overflow:hidden;text-overflow:ellipsis}
+#footer button,#footerTab{border:0;background:none;min-height:0;padding:0 6px;font-size:11px;line-height:18px;color:var(--muted)}
+#footerTab{position:fixed;right:4px;bottom:env(safe-area-inset-bottom);background:var(--card);border:1px solid var(--line)}
+
+dialog{width:min(680px,calc(100vw - 20px));max-height:calc(100dvh - 30px);overflow:auto;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:16px}
+dialog::backdrop{background:rgba(0,0,0,.5)}
+dialog h2{margin:0 0 8px;font-size:18px}dialog h3{font-size:15px;margin:14px 0 6px}
+dialog summary{cursor:pointer;font-weight:600;padding:4px 0}
+.close{float:right;border:0;background:none}
+#addAnchor{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-bottom:12px}
+#addAnchor label{flex:1;min-width:150px;margin:0}
+
+@media (max-width:760px){
+  body{height:auto;min-height:100vh;min-height:100dvh}
+  header{position:sticky;top:0;z-index:5}
+  #btnTheme .label{display:none}
+  header .ghost{white-space:nowrap}
+  header h1{font-size:14px;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  header .ghost{padding:4px 5px;font-size:13px}
+  #layout{flex-direction:column}
+  #panel{width:auto;border-right:0;overflow:visible}
+  main{overflow:visible}
+  button,select,input:not([type=checkbox]):not([type=file]){min-height:42px}
+  select,input:not([type=checkbox]):not([type=file]){font-size:16px} /* stops iOS zooming on focus */
+  #fileList button,#anchorList button{min-height:34px}
+  #footer button,#footerTab{min-height:0}
+}
