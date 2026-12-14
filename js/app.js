@@ -736,7 +736,7 @@
     $('btnPanel').setAttribute('aria-expanded', String(open));
     store.set('panel', open ? '1' : '0');
   }
-  function setFooter(open) {
+  function setFooter(open= false) {
     $('footer').hidden = !open;
     $('footerTab').hidden = open;
     store.set('footer', open ? '1' : '0');
