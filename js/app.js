@@ -742,9 +742,6 @@
     store.set('footer', open ? '1' : '0');
   }
 
-  // Initialize footer as closed
-  setFooter(false);
-
   $('btnTheme').onclick = () => setTheme(THEMES[(THEMES.indexOf($('btnTheme').dataset.theme) + 1) % 3]);
   $('btnPanel').onclick = () => setPanel(document.body.classList.contains('nopanel'));
   $('btnFooter').onclick = () => setFooter(false);
@@ -815,7 +812,7 @@
   setTheme(THEMES.includes(store.get('theme')) ? store.get('theme') : 'auto');
   if (!narrow()) setPanel(store.get('panel') !== '0');
   else $('downloads').open = false; // keep results close to the top on phones
-  setFooter(store.get('footer') !== '0');
+  setFooter(store.get('footer') !== '0' && store.get('footer') !== null);
   render();
   loadAnchors();
   if (!store.get('seenHelp')) { $('help').showModal(); store.set('seenHelp', '1'); }
