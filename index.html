@@ -106,7 +106,7 @@
 
 <footer id="footer">
   <!-- ====== EDIT YOUR CREDITS HERE (keep it to one line) ====== -->
-  <span class="credits">Built at Department of Transfusion Medicince, Medical University of Vienna by Nara Marella</span>
+  <span class="credits">Built at Department of Transfusion Medicince, Medical University of Vienna by <a href="https://www.linkedin.com/in/nara3m/">Nara Marella</a></span>
   <!-- ========================================================== 
   <span>· Data stays on your device · <a href="licenses.html">Licenses</a></span> -->
   <button id="btnFooter" aria-label="Hide footer" title="Hide footer">▾</button>
@@ -116,7 +116,7 @@
 <dialog id="help">
   <form method="dialog"><button class="close" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button></form>
   <h2>What this tool does</h2>
-  <p>It takes DNA sequencing results, translates them into protein, cuts out the region between two known protein motifs (<em>anchors</em>), and aligns those regions so you can compare clones. Everything runs inside your browser. <strong>Your sequences are not uploaded anywhere.</strong></p>
+  <p>It takes DNA sequencing results, translates them into protein, cuts out the region between two known protein motifs (<em>anchors</em>), and aligns those regions so you can compare clones. <strong>Your data stays in your computer.</strong></p>
   <h3>Quick start</h3>
   <ol>
     <li><strong>Files:</strong> choose one or more <code>.fasta</code>, <code>.seq</code> or <code>.ab1</code> files, or a ZIP of them.</li>
@@ -135,12 +135,10 @@
     <p><strong>MUSCLE 3.8.1551</strong> aligns the extracted proteins. Identical sequences are grouped as variants V1, V2 … (V1 is the most frequent). The alignment opens with the consensus as reference: matching residues are shown as dots and each sequence's changes are listed. You can pick another reference or none. MUSCLE orders sequences by similarity, not by file name.</p></details>
   <details><summary>Position analysis</summary>
     <p>Under the alignment you can pick any column, by clicking its number above the grid, by clicking the variability strip, or by typing a number. The tool then shows how often each amino acid occurs at that position, for example 80% glycine, 15% alanine, 5% serine. The table lists every column that is not fully conserved, with the most variable columns first, so you can see which changes are common and which are rare. If you aligned unique variants only, each variant is counted as many times as it occurs. All of it is saved in <code>position_frequencies.csv</code>.</p></details>
-  <details><summary>Saving results</summary>
+  <h3>Saving results</h3>
     <p>Download each file on its own, or all of them as a ZIP containing a dated folder. Desktop Chrome and Edge can also save straight into a folder you choose. If a file with the same name already exists in Downloads, your browser may add a number, such as <code>aligned (1).fasta</code>.</p></details>
-  <details><summary>Anchors are stored in this browser</summary>
+  <h3>Anchors are stored in this browser</h3>
     <p>Saved anchors stay on this device only. Browsers (notably Safari) can clear stored site data, so use <em>Anchors → Export</em> to keep a copy or share it with colleagues.</p></details>
-  <details><summary>Offline use</summary>
-    <p>After the first complete visit the tool also opens without a connection (except in some private browsing modes).</p></details>
 </dialog>
 
 <dialog id="anchorsDlg">
