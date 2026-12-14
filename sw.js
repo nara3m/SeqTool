@@ -1,5 +1,5 @@
 /* Offline support: always try the network first, fall back to the saved copy. */
-const CACHE = 'seqtool-v1';
+const CACHE = 'seqtool-v2';
 const FILES = ['./', 'anchors.txt', 'icon.svg', 'css/app.css',
   'js/theme.js', 'js/core.js', 'js/example.js', 'js/app.js', 'js/worker.js',
   'vendor/fflate.js', 'vendor/msa-viewer.js', 'vendor/prodigal.js', 'vendor/prodigal.wasm', 'vendor/muscle.js', 'vendor/muscle.wasm'];

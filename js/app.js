@@ -8,6 +8,15 @@
     n.append(...kids.filter(k => k !== null && k !== undefined));
     return n;
   };
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  const icon = name => {
+    const svg = document.createElementNS(SVGNS, 'svg'), use = document.createElementNS(SVGNS, 'use');
+    svg.setAttribute('class', 'i');
+    svg.setAttribute('aria-hidden', 'true');
+    use.setAttribute('href', '#i-' + name);
+    svg.append(use);
+    return svg;
+  };
   const store = {
     get(k) { try { return localStorage.getItem('seqtool.' + k); } catch (e) { return null; } },
     set(k, v) { try { localStorage.setItem('seqtool.' + k, v); return true; } catch (e) { return false; } }
@@ -22,7 +31,8 @@
     records: null,      // translated: [{file, id, seq, meanQ, genes}]
     extraction: null,   // {hits, status, groups, anchor, maxMm}
     aligned: null,      // [{id, seq}]
-    tab: 'summary', ref: '', view: '', busy: false, run: 0, fileMsg: ''
+    tab: 'summary', ref: 'consensus', view: '', busy: false, run: 0, fileMsg: '',
+    cols: null, weights: null, pos: null, gridFrom: 1
   };
 
   /* ---------- engine worker ---------- */
@@ -110,8 +120,10 @@
     if (state.busy) { stopWorker('cancelled'); state.busy = false; }
     if (from === 'translate') state.records = null;
     if (from === 'translate' || from === 'extract') state.extraction = null;
-    state.aligned = null;
-    state.ref = '';
+    state.aligned = state.cols = state.weights = null;
+    state.ref = 'consensus';
+    state.pos = null;
+    state.gridFrom = 1;
     render();
   }
 
@@ -212,7 +224,7 @@
   });
 
   const align = () => step('Aligning with MUSCLE…', async check => {
-    state.aligned = null;
+    state.aligned = state.cols = null;
     const unique = $('uniqueOnly').checked;
     const list = unique
       ? state.extraction.groups.map(g => ({ id: g.name + '_n' + g.members.length, seq: g.seq }))
@@ -222,7 +234,12 @@
     const aligned = Core.parseAligned(out);
     if (!aligned.length) throw new Error('MUSCLE returned no alignment.');
     state.aligned = aligned;
-    state.ref = '';
+    state.weights = aligned.map(a => unique ? +((/_n(\d+)$/.exec(a.id) || [0, 1])[1]) : 1);
+    state.cols = Core.columnFrequencies(aligned, state.weights);
+    state.ref = 'consensus';
+    state.gridFrom = 1;
+    const variable = state.cols.find(c => c.conservation < 1);
+    state.pos = variable ? variable.pos : 1;
     state.tab = 'alignment';
     status('Aligned ' + aligned.length + ' sequence(s).');
   });
@@ -266,7 +283,10 @@
       out.push(['extracted_sequences.fasta', Core.toFasta(state.extraction.hits)]);
       out.push(['unique_sequences.fasta', Core.toFasta(state.extraction.groups.map(g => ({ id: g.name + '_n' + g.members.length, seq: g.seq })))]);
     }
-    if (state.aligned) out.push(['aligned.fasta', Core.toFasta(state.aligned)]);
+    if (state.aligned) {
+      out.push(['aligned.fasta', Core.toFasta(state.aligned)]);
+      out.push(['position_frequencies.csv', Core.frequencyCsv(state.cols)]);
+    }
     out.push(['summary.csv', Core.toCsv(summaryRows())]);
     return out;
   }
@@ -312,15 +332,15 @@
     const used = state.inputs.filter(i => i.use);
     $('fileList').replaceChildren(...state.inputs.map(i => {
       const n = i.use ? i.records.length : 0;
-      const del = el('button', { textContent: '✕', title: 'Remove', onclick: () => { state.files.delete(i.name); filesChanged(); } });
+      const del = el('button', { title: 'Remove', onclick: () => { state.files.delete(i.name); filesChanged(); } }, icon('close'));
       del.setAttribute('aria-label', 'Remove ' + i.name);
       return el('li', { className: i.error ? 'bad' : i.use ? '' : 'skip' },
         el('span', {}, i.name, el('small', { textContent: i.error || (i.use ? n + (n === 1 ? ' sequence' : ' sequences') : 'skipped: ' + i.why) })), del);
     }));
     $('badge1').textContent = state.inputs.length ? used.length + ' used' : '';
-    $('badge2').textContent = state.records ? '✓' : '';
+    $('badge2').replaceChildren(...(state.records ? [icon('check')] : []));
     $('badge3').textContent = state.extraction ? state.extraction.hits.length + ' found' : '';
-    $('badge4').textContent = state.aligned ? '✓' : '';
+    $('badge4').replaceChildren(...(state.aligned ? [icon('check')] : []));
     $('btnTranslate').disabled = state.busy || !used.length;
     $('btnRunAll').disabled = state.busy || !used.length;
     $('btnExtract').disabled = state.busy || !state.records;
@@ -328,7 +348,7 @@
 
     const files = state.busy ? [] : resultFiles();
     $('downloads').hidden = !files.length;
-    $('dlList').replaceChildren(...files.map(([n, text]) => el('button', { textContent: '⤓ ' + n, onclick: () => save(n, text) })));
+    $('dlList').replaceChildren(...files.map(([n, text]) => el('button', { onclick: () => save(n, text) }, icon('download'), el('span', { textContent: n }))));
     $('btnFolder').hidden = !(window.showDirectoryPicker && window.matchMedia('(pointer:fine)').matches);
     renderMain();
   }
@@ -358,7 +378,7 @@
     if (!tabs.length) {
       view.replaceChildren(el('div', { className: 'empty' },
         el('p', { textContent: used() ? 'Press “Run all”, or go step by step.' : 'Add sequencing files to begin.' }),
-        el('button', { className: 'link', textContent: 'How does this work?', onclick: () => $('help').showModal() })));
+        el('button', { className: 'link', onclick: () => $('help').showModal() }, icon('help'), 'How does this work?')));
       return;
     }
     if (state.tab === 'summary') {
@@ -382,33 +402,44 @@
   const CLASS = {};
   Object.entries(GROUPS).forEach(([c, letters]) => [...letters].forEach(l => { CLASS[l] = c; }));
 
-  let resizeObserver = null;
+  const AA_NAMES = { A: 'Alanine', R: 'Arginine', N: 'Asparagine', D: 'Aspartate', C: 'Cysteine', Q: 'Glutamine', E: 'Glutamate', G: 'Glycine',
+    H: 'Histidine', I: 'Isoleucine', L: 'Leucine', K: 'Lysine', M: 'Methionine', F: 'Phenylalanine', P: 'Proline', S: 'Serine', T: 'Threonine',
+    W: 'Tryptophan', Y: 'Tyrosine', V: 'Valine', X: 'Unknown', '-': 'Gap', '*': 'Stop' };
+  const pct = f => Core.percent(f) + '%';
+
+  let resizeObserver = null, grid = null, panel = null;
   function renderAlignment(view) {
-    const aligned = state.aligned;
+    const aligned = state.aligned, cols = state.cols;
     const mode = state.view || (narrow() ? 'text' : 'grid');
-    const refRow = state.ref === 'consensus' ? Core.consensus(aligned) : (aligned.find(a => a.id === state.ref) || {}).seq;
-    const shown = aligned.map(a => ({
+    if (state.ref !== 'consensus' && state.ref !== '' && !aligned.some(a => a.id === state.ref)) state.ref = '';
+    const consensusRow = cols.map(c => c.top).join('');
+    const refRow = state.ref === 'consensus' ? consensusRow : (aligned.find(a => a.id === state.ref) || {}).seq;
+    const body = aligned.map(a => ({
       name: a.id,
       sequence: refRow && a.id !== state.ref ? [...a.seq].map((c, i) => c === refRow[i] && c !== '-' ? '.' : c).join('') : a.seq
     }));
+    const shown = state.ref === 'consensus' ? [{ name: 'Consensus', sequence: consensusRow }].concat(body) : body;
     const refSelect = el('select', { onchange: e => { state.ref = e.target.value; renderMain(); } },
-      el('option', { value: '', textContent: 'none' }), el('option', { value: 'consensus', textContent: 'consensus' }),
+      el('option', { value: 'consensus', textContent: 'consensus' }), el('option', { value: '', textContent: 'none' }),
       ...aligned.map(a => el('option', { value: a.id, textContent: a.id })));
     refSelect.value = state.ref;
     const viewSelect = el('select', { onchange: e => { state.view = e.target.value; renderMain(); } },
       el('option', { value: 'grid', textContent: 'scrolling grid' }), el('option', { value: 'text', textContent: 'wrapped text' }));
     viewSelect.value = mode;
     const holder = el('div');
+    panel = positionPanel(aligned, cols, state.ref === 'consensus' ? null : refRow);
     const parts = [el('div', { className: 'toolbar' }, el('label', {}, 'View', viewSelect), el('label', {}, 'Reference', refSelect),
-      el('span', { className: 'hint', textContent: aligned.length + ' sequences × ' + aligned[0].seq.length + ' columns' })), holder];
+      el('span', { className: 'hint', textContent: aligned.length + ' sequences, ' + cols.length + ' columns' })), holder, panel.node];
     if (refRow) {
-      parts.push(el('h3', { textContent: 'Changes relative to ' + state.ref }), table(['Sequence', 'Count', 'Changes'],
-        aligned.filter(a => a.id !== state.ref).map(a => {
-          const d = Core.differences(refRow, a.seq);
-          return [a.id, d.length, d.join(', ') || 'identical'];
-        })));
+      const rows = aligned.filter(a => a.id !== state.ref).map(a => {
+        const d = Core.differences(refRow, a.seq);
+        return [a.id, d.length, d.join(', ') || 'identical'];
+      });
+      parts.push(el('details', { className: 'fold' }, el('summary', { textContent: 'Changes relative to ' + (state.ref === 'consensus' ? 'the consensus' : state.ref) }),
+        table(['Sequence', 'Count', 'Changes'], rows)));
     }
     view.replaceChildren(...parts);
+    grid = null;
     if (resizeObserver) resizeObserver.disconnect();
     const draw = mode === 'grid' ? drawGrid : drawText;
     let width = 0;
@@ -418,40 +449,170 @@
       requestAnimationFrame(() => { if (holder.isConnected) draw(holder, shown, width); });
     });
     resizeObserver.observe(holder);
+    panel.select(state.pos, true);
+  }
+
+  /* Per-position amino acid frequencies: chart, details for one column, and a table of variable columns. */
+  function positionPanel(aligned, cols, refRow) {
+    const len = cols.length;
+    const input = el('input', { type: 'number', min: 1, max: len, step: 1, id: 'posInput' });
+    input.setAttribute('aria-label', 'Alignment column number');
+    const stepper = d => el('button', { className: 'sq', title: d < 0 ? 'Previous column' : 'Next column', onclick: () => pick(state.pos + d) }, icon(d < 0 ? 'left' : 'right'));
+    const summary = el('p', { className: 'posSum' }), bars = el('div', { className: 'bars' });
+    const mark = el('div', { className: 'mark' });
+    const strip = el('div', { className: 'strip', title: 'Variability across the alignment. Click to select a column.' });
+    let svg = '<svg viewBox="0 0 ' + len + ' 40" preserveAspectRatio="none" aria-hidden="true">';
+    cols.forEach((c, i) => { if (c.conservation < 1) { const h = Math.max(3, (1 - c.conservation) * 40); svg += '<rect x="' + i + '" y="' + (40 - h) + '" width="1" height="' + h + '"/>'; } });
+    strip.innerHTML = svg + '</svg>'; // numbers only
+    strip.append(mark);
+    strip.onclick = e => { const r = strip.getBoundingClientRect(); pick(Math.floor((e.clientX - r.left) / r.width * len) + 1); };
+
+    const varying = cols.filter(c => c.conservation < 1);
+    let order = 'variability';
+    const tbody = el('tbody');
+    const rowFor = {};
+    const fillTable = () => {
+      const list = varying.slice().sort(order === 'variability' ? (x, y) => x.conservation - y.conservation || x.pos - y.pos : (x, y) => x.pos - y.pos);
+      tbody.replaceChildren(...list.map(c => {
+        const tr = el('tr', { tabIndex: 0, onclick: () => pick(c.pos), onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(c.pos); } } },
+          el('td', { textContent: c.pos }), el('td', { textContent: c.top === '-' ? 'gap' : c.top }), el('td', { textContent: pct(c.conservation) }),
+          el('td', { textContent: c.list.slice(1).map(e => (e.aa === '-' ? 'gap' : e.aa) + ' ' + pct(e.f) + ' (' + e.n + ')').join(', ') }));
+        rowFor[c.pos] = tr;
+        return tr;
+      }));
+    };
+    const sortSelect = el('select', { onchange: e => { order = e.target.value; fillTable(); mark.dispatchEvent(new Event('sync')); } },
+      el('option', { value: 'variability', textContent: 'most variable first' }), el('option', { value: 'position', textContent: 'column number' }));
+    const tableBox = varying.length
+      ? el('div', {}, el('div', { className: 'toolbar' }, el('strong', { textContent: varying.length + ' of ' + len + ' columns vary' }), el('label', {}, 'Sort', sortSelect)),
+        el('div', { className: 'scroll tall' }, el('table', {}, el('thead', {}, el('tr', {}, ...['Column', 'Consensus', 'Conservation', 'Other residues'].map(h => el('th', { textContent: h })))), tbody)))
+      : el('p', { className: 'hint', textContent: 'All columns are fully conserved.' });
+    fillTable();
+
+    function pick(pos) { select(pos); }
+    function select(pos) {
+      pos = Math.max(1, Math.min(len, Math.round(+pos) || 1));
+      state.pos = pos;
+      input.value = pos;
+      mark.style.left = ((pos - 1) / len * 100) + '%';
+      mark.style.width = 'max(2px,' + (100 / len) + '%)';
+      const c = cols[pos - 1], name = aa => AA_NAMES[aa] || aa;
+      let extra = '';
+      if (refRow) {
+        const r = refRow[pos - 1];
+        let n = 0;
+        for (let i = 0; i < pos; i++) if (refRow[i] !== '-') n++;
+        extra = r === '-' ? ' The reference has a gap here.' : ' Reference residue: ' + r + n + '.';
+      }
+      summary.replaceChildren(el('strong', { textContent: 'Column ' + pos + ' of ' + len + ': ' }),
+        c.list.map(e => pct(e.f) + ' ' + name(e.aa).toLowerCase()).join(', ') + '.' + extra);
+      bars.replaceChildren(...c.list.map(e => el('div', { className: 'bar' + (e.aa === c.top ? ' top' : '') },
+        el('span', { className: 'res ' + (CLASS[e.aa] || ''), textContent: e.aa === '-' ? '' : e.aa }, e.aa === '-' ? icon('close') : null),
+        el('span', { className: 'rname', textContent: name(e.aa) }),
+        el('span', { className: 'track' }, el('span', { className: 'fill', style: 'width:' + (e.f * 100) + '%' })),
+        el('span', { className: 'num', textContent: pct(e.f) + ' (' + e.n + ' of ' + c.total + ')' }))));
+      Object.values(rowFor).forEach(tr => tr.classList.remove('sel'));
+      if (rowFor[pos]) rowFor[pos].classList.add('sel');
+      if (grid) grid.show(pos);
+    }
+    input.onchange = () => pick(input.value);
+    const node = el('section', { className: 'pos' },
+      el('h3', {}, icon('chart'), 'Position analysis'),
+      el('div', { className: 'toolbar' }, el('label', {}, 'Column', stepper(-1), input, stepper(1)), el('span', { className: 'hint', textContent: 'or click a column number above the grid' })),
+      strip, summary, bars, tableBox);
+    return { node, select };
   }
 
   function drawGrid(holder, rows, width) {
+    const total = rows[0].sequence.length;
     const msa = document.createElement('nightingale-msa');
     const labelWidth = Math.min(200, Math.max(90, Math.max(...rows.map(r => r.name.length)) * 8), Math.floor(width * 0.4));
     const inner = width - 10, tile = 20;
-    const columns = Math.max(10, Math.floor((inner - labelWidth) / 17));
+    const visible = Math.max(1, Math.min(total, Math.max(10, Math.floor((inner - labelWidth) / 17))));
+    let from = Math.max(1, Math.min(state.gridFrom || 1, total - visible + 1));
     const attrs = {
-      width: inner, height: Math.min(rows.length * tile + 16, Math.max(240, window.innerHeight - 220)),
-      'label-width': labelWidth, 'tile-height': tile, 'color-scheme': 'clustal2', length: rows[0].sequence.length,
-      'display-start': 1, 'display-end': Math.min(columns, rows[0].sequence.length)
+      width: inner, height: Math.min(rows.length * tile + 16, Math.max(240, window.innerHeight - 260)),
+      'label-width': labelWidth, 'tile-height': tile, 'color-scheme': 'clustal2', length: total,
+      'display-start': from, 'display-end': from + visible - 1, 'highlight-color': '#0b66c3'
     };
     Object.entries(attrs).forEach(([k, v]) => msa.setAttribute(k, v));
-    const total = rows[0].sequence.length, visible = attrs['display-end'];
+    const head = el('div', { id: 'colHead' });
     const where = el('span', { className: 'hint' });
-    const show = from => { where.textContent = 'Columns ' + from + '–' + (from + visible - 1) + ' of ' + total; };
-    const slider = el('input', { type: 'range', min: 1, max: total - visible + 1, value: 1, oninput: () => {
-      const from = +slider.value;
+    const slider = el('input', { type: 'range', min: 1, max: Math.max(1, total - visible + 1), value: from });
+    slider.setAttribute('aria-label', 'Scroll alignment columns');
+    const viewer = () => msa.querySelector('msa-sequence-viewer');
+
+    function drawHead() {
+      const v = viewer();
+      if (!v || !head.isConnected) return;
+      const vr = v.getBoundingClientRect(), hr = head.getBoundingClientRect();
+      if (!vr.width) return;
+      const tw = vr.width / visible, offset = vr.left - hr.left;
+      const digits = String(total).length;
+      const step = [1, 2, 5, 10, 20, 50, 100, 200, 500].find(n => tw * n >= 7 * digits + 8) || 1000;
+      head.dataset.tw = tw;
+      head.dataset.offset = offset;
+      const cells = [];
+      for (let i = 0; i < visible && from + i <= total; i++) {
+        const col = from + i, sel = col === state.pos;
+        cells.push(el('div', { className: 'hc' + (sel ? ' sel' : ''), style: 'left:' + (offset + i * tw) + 'px;width:' + tw + 'px',
+          textContent: sel || col % step === 0 ? String(col) : '' }));
+      }
+      head.replaceChildren(...cells);
+    }
+    function applyHighlight() {
+      msa.setAttribute('highlight', state.pos + ':' + state.pos);
+    }
+    function setFrom(f) {
+      from = Math.max(1, Math.min(f, total - visible + 1));
+      state.gridFrom = from;
       msa.setAttribute('display-start', String(from));
       msa.setAttribute('display-end', String(from + visible - 1));
-      show(from);
-    } });
-    slider.setAttribute('aria-label', 'Scroll alignment columns');
-    show(1);
-    holder.replaceChildren(el('div', { id: 'colScroll', hidden: total <= visible }, slider, where), el('div', { id: 'gridWrap' }, msa));
+      slider.value = from;
+      where.textContent = 'Columns ' + from + '-' + (from + visible - 1) + ' of ' + total;
+      requestAnimationFrame(drawHead);
+    }
+    slider.oninput = () => setFrom(+slider.value);
+    const columnAt = clientX => {
+      const hr = head.getBoundingClientRect(), tw = +head.dataset.tw, off = +head.dataset.offset;
+      return from + Math.floor((clientX - hr.left - off) / tw);
+    };
+    head.onclick = e => { const c = columnAt(e.clientX); if (c >= from && c <= Math.min(total, from + visible - 1)) panel.select(c); };
+    // Clicking a residue also selects its column (ignore drags).
+    let down = null;
+    msa.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
+    msa.addEventListener('pointerup', e => {
+      if (!down || Math.abs(e.clientX - down[0]) > 4 || Math.abs(e.clientY - down[1]) > 4) return;
+      const v = viewer(), r = v && v.getBoundingClientRect();
+      if (r && e.clientX >= r.left && e.clientX <= r.right) { const c = from + Math.floor((e.clientX - r.left) / (r.width / visible)); if (c <= total) panel.select(c); }
+    });
+    // Dragging the grid scrolls it: keep the header and slider in step.
+    msa.addEventListener('fake-scroll', () => requestAnimationFrame(() => {
+      const v = viewer();
+      if (!v || !v.position || !v.tileWidth) return;
+      const f = Math.max(1, Math.min(total - visible + 1, Math.round(v.position.xPos / v.tileWidth) + 1));
+      if (f !== from) { from = f; state.gridFrom = f; slider.value = f; where.textContent = 'Columns ' + f + '-' + (f + visible - 1) + ' of ' + total; drawHead(); }
+    }));
+
+    holder.replaceChildren(el('div', { id: 'colScroll', hidden: total <= visible }, slider, where), el('div', { id: 'gridWrap' }, head, msa));
+    where.textContent = 'Columns ' + from + '-' + (from + visible - 1) + ' of ' + total;
+    grid = {
+      show(pos) {
+        if (pos < from || pos > from + visible - 1) setFrom(pos - Math.floor(visible / 2));
+        else requestAnimationFrame(drawHead);
+        applyHighlight();
+      }
+    };
     customElements.whenDefined('nightingale-msa').then(() => msa.updateComplete).then(() => {
       msa.data = rows;
-      // The visible range must be (re)applied once the length is known.
-      msa.setAttribute('display-end', String(attrs['display-end']));
+      msa.setAttribute('display-end', String(from + visible - 1));
+      applyHighlight();
       // The label column upper-cases names by default; keep them as written.
       requestAnimationFrame(() => {
         const labels = (msa.shadowRoot || msa).querySelector('msa-labels');
         const list = labels && (labels.shadowRoot || labels).querySelector('ul');
         if (list) list.style.textTransform = 'none';
+        drawHead();
       });
     });
   }
@@ -460,6 +621,7 @@
     const nameWidth = Math.min(narrow() ? 12 : 28, Math.max(...rows.map(r => r.name.length)));
     const chars = Math.floor((width - 20) / 7.85);
     const per = Math.max(10, Math.floor((chars - nameWidth - 1) / 10) * 10);
+    grid = null;
     const box = el('div', { id: 'textView' });
     const length = rows[0].sequence.length;
     const esc = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
@@ -499,7 +661,7 @@
     if (state.extraction && previous && select.dataset.key !== previous) invalidate('extract');
     $('anchorList').replaceChildren(...anchors.map((a, i) => el('li', {},
       el('span', {}, a.name ? el('strong', { textContent: a.name + ': ' }) : null, a.start + ' … ' + a.end),
-      el('button', { textContent: 'Delete', onclick: () => { anchors.splice(i, 1); saveAnchors(); renderAnchors(); } }))));
+      el('button', { title: 'Delete', onclick: () => { anchors.splice(i, 1); saveAnchors(); renderAnchors(); } }, icon('trash')))));
   }
   function anchorSelected() {
     const select = $('anchorSelect');
@@ -563,8 +725,8 @@
   function setTheme(t) {
     if (t === 'auto') delete document.documentElement.dataset.theme;
     else document.documentElement.dataset.theme = t;
-    const [icon, label] = { auto: ['◐', 'Auto'], light: ['☀', 'Light'], dark: ['☾', 'Dark'] }[t];
-    $('btnTheme').replaceChildren(icon, el('span', { className: 'label', textContent: ' ' + label }));
+    const [name, label] = { auto: ['auto', 'Auto'], light: ['sun', 'Light'], dark: ['moon', 'Dark'] }[t];
+    $('btnTheme').replaceChildren(icon(name), el('span', { className: 'lbl', textContent: label }));
     $('btnTheme').setAttribute('aria-label', 'Colour theme: ' + label);
     store.set('theme', t);
     $('btnTheme').dataset.theme = t;

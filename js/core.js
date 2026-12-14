@@ -226,17 +226,38 @@
     }
     return out;
   }
-  function consensus(aligned) {
-    let out = '';
+  /* Per-position residue frequencies. weights (optional) gives how many real sequences
+     each row stands for, e.g. when only unique variants were aligned. */
+  function columnFrequencies(aligned, weights) {
     const len = aligned.length ? aligned[0].seq.length : 0;
+    const cols = [];
     for (let i = 0; i < len; i++) {
-      const n = {};
-      let best = '-', top = 0;
-      aligned.forEach(a => { const c = a.seq[i]; n[c] = (n[c] || 0) + 1; if (n[c] > top) { top = n[c]; best = c; } });
-      out += best;
+      const counts = {};
+      let total = 0;
+      aligned.forEach((a, k) => {
+        const w = weights ? weights[k] : 1;
+        counts[a.seq[i]] = (counts[a.seq[i]] || 0) + w;
+        total += w;
+      });
+      // Highest count first; on a tie a residue beats a gap, then alphabetical.
+      const list = Object.keys(counts)
+        .sort((x, y) => counts[y] - counts[x] || (x === '-') - (y === '-') || (x < y ? -1 : 1))
+        .map(aa => ({ aa, n: counts[aa], f: counts[aa] / total }));
+      cols.push({ pos: i + 1, total, list, top: list[0].aa, conservation: list[0].f });
     }
-    return out;
+    return cols;
   }
+  const consensus = (aligned, weights) => columnFrequencies(aligned, weights).map(c => c.top).join('');
+  const percent = f => Math.round(f * 1000) / 10;
+  const residueName = aa => (aa === '-' ? 'gap' : aa);
+
+  function frequencyCsv(cols) {
+    const rows = [['Column', 'Consensus', 'Conservation (%)', 'Sequences', 'Distinct residues', 'Frequencies']];
+    cols.forEach(c => rows.push([c.pos, residueName(c.top), percent(c.conservation), c.total, c.list.length,
+      c.list.map(e => residueName(e.aa) + ' ' + percent(e.f) + '% (' + e.n + ')').join('; ')]));
+    return toCsv(rows);
+  }
+
   /* Changes versus a reference row, numbered on the ungapped reference. */
   function differences(ref, seq) {
     const out = [];
@@ -261,7 +282,7 @@
   }
 
   const api = { INPUT_EXT, baseName, stem, parseText, parseAb1, selectInputs, sixFrame, revComp, parseProdigal, uniqueNames,
-    cleanAnchor, validAnchor, parseAnchors, formatAnchors, cut, extract, groupIdentical, toFasta, parseAligned, consensus, differences, toCsv };
+    cleanAnchor, validAnchor, parseAnchors, formatAnchors, cut, extract, groupIdentical, toFasta, parseAligned, consensus, columnFrequencies, frequencyCsv, percent, differences, toCsv };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Core = api;
 })(this);
