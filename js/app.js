@@ -736,11 +736,14 @@
     $('btnPanel').setAttribute('aria-expanded', String(open));
     store.set('panel', open ? '1' : '0');
   }
-  function setFooter(open= false) {
+  function setFooter(open) {
     $('footer').hidden = !open;
     $('footerTab').hidden = open;
     store.set('footer', open ? '1' : '0');
   }
+
+  // Initialize footer as closed
+  setFooter(false);
 
   $('btnTheme').onclick = () => setTheme(THEMES[(THEMES.indexOf($('btnTheme').dataset.theme) + 1) % 3]);
   $('btnPanel').onclick = () => setPanel(document.body.classList.contains('nopanel'));
